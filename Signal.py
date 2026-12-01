@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import os
 import cmath
 import math
-from test import ReadSignalFile , AddSignalSamplesAreEqual , MultiplySignalByConst , SignalSamplesAreEqual , QuantizationTest1 , QuantizationTest2 , SignalComapreAmplitude ,RoundPhaseShift , SignalComaprePhaseShift , Shift_Fold_Signal , ConvTest
+from test import ReadSignalFile , AddSignalSamplesAreEqual , MultiplySignalByConst , SignalSamplesAreEqual , QuantizationTest1 , QuantizationTest2 , SignalComapreAmplitude ,RoundPhaseShift , SignalComaprePhaseShift , Shift_Fold_Signal , ConvTest , Compare_Signals
 
 class Signal:
     def __init__(self, fileName):
@@ -523,3 +523,67 @@ class Signal:
 
         return result_indices, result_samples
  
+    def computeCorrelation(self, option ,other_signal = None):
+        indices1, samples1 = ReadSignalFile(self.name)
+        if option == 0:
+            other_signal = self
+            
+        other_name = (
+            other_signal.name
+            if isinstance(other_signal, Signal)
+            else other_signal
+        )
+
+        indices2, samples2 = ReadSignalFile(other_name)
+        
+        n1 = len(samples1)
+        n2 = len(samples2)
+
+        result = {}
+        
+        N = 0
+        if(len(samples1) != len(samples2)):
+            N = len(samples1) + len(samples2) - 1
+        else:
+            N = len(samples1)
+            
+        for i in range(N - len(samples1)):
+            samples1.append(0)
+        for i in range(N - len(samples2)):
+            samples2.append(0)
+
+        normalization_value = 1 / (math.sqrt(sum(x ** 2 for x in samples1)) * math.sqrt(sum(x ** 2 for x in samples2)))
+        
+        for i in range(N):
+            for j in range(N):
+                result[i] = (
+                    result.get(i, 0) + samples1[j] * samples2[j]
+                )
+            result[i] *= normalization_value
+            samples2.append(samples2.pop(0))
+
+        result_indices = sorted(result.keys())
+        result_samples = [
+            result[index] for index in result_indices
+        ]
+
+        if (n1 != n2):
+            Compare_Signals(r"D:\Digital-signal-processing-main\output\CorrOutput (1).txt",result_indices, result_samples)
+        else:
+            Compare_Signals(r"D:\Digital-signal-processing-main\output\CorrOutput.txt",result_indices, result_samples)
+        return result_indices, result_samples
+    
+    def TimeDelayAnalysis(self, other_signal, sampling_period):
+
+        indices, correlation = self.computeCorrelation(1, other_signal)
+
+        max_index = correlation.index(max(correlation))
+
+        delay_samples = indices[max_index]
+
+        time_delay = delay_samples * sampling_period
+
+        print("Delay in samples:", delay_samples)
+        print("Time delay:", time_delay, "seconds")
+
+        return time_delay

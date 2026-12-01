@@ -59,6 +59,8 @@ class SignalProcessingApp:
         self.shift_var = tk.StringVar(value="0")
         self.fold_var = tk.BooleanVar(value=False)
         
+        self.sampling_period_var = tk.StringVar(value="0.001")
+        
         self.operations = {
             "Signal Operations": {
                 "Multiply Signal 1 by 5": ["Signal 1"],
@@ -90,6 +92,19 @@ class SignalProcessingApp:
                 "Folding": ["Time Domain Input"],
                 "Remove DC (Time Domain)": ["Time Domain Input"],
                 "Convolution": ["Time Domain Input 1", "Time Domain Input 2"],
+            },
+            "Correlation & Time Analysis": {
+                "Normalized Autocorrelation": ["Correlation Input 1"],
+
+                "Normalized Cross-Correlation": [
+                    "Correlation Input 1",
+                    "Correlation Input 2"
+                ],
+
+                "Time Delay Analysis": [
+                    "Correlation Input 1",
+                    "Correlation Input 2"
+                ],
             },
         }
 
@@ -210,6 +225,7 @@ class SignalProcessingApp:
             "Quantization": CYAN,
             "DFT / IDFT / Remove DC": GREEN,
             "Time Domain": "#F59E0B",
+            "Correlation & Time Analysis": "#EC4899",
         }
 
         for category, operations in self.operations.items():
@@ -418,7 +434,30 @@ class SignalProcessingApp:
 
         if self.selected_operation == "Analyze Fourier Transform":
             self.add_sampling_frequency()
+            
+        if self.selected_operation == "Time Delay Analysis":
+            row = tk.Frame(self.input_frame, bg=PANEL)
+            row.pack(fill="x", pady=5)
 
+            tk.Label(
+                row,
+                text="Sampling period (Ts in seconds)",
+                bg=PANEL,
+                fg=CYAN,
+                width=27,
+                anchor="w"
+            ).pack(side="left")
+
+            tk.Entry(
+                row,
+                textvariable=self.sampling_period_var,
+                bg=CARD,
+                fg=WHITE,
+                insertbackground=WHITE,
+                relief="flat",
+                width=15
+            ).pack(side="left", padx=8)
+            
         if self.selected_operation in (
             "Calculate IDFT", "Remove DC Component"
         ):
@@ -586,6 +625,54 @@ class SignalProcessingApp:
                 )
                 return
 
+            # ================= CORRELATION & TIME ANALYSIS =================
+
+            if operation == "Normalized Autocorrelation":
+
+                indices, samples = loaded["Correlation Input 1"].computeCorrelation(0)
+
+                self.show_result(
+                    "Normalized Autocorrelation",
+                    samples,
+                    indices=indices
+                )
+                return
+
+
+            elif operation == "Normalized Cross-Correlation":
+
+                indices, samples = loaded["Correlation Input 1"].computeCorrelation(
+                    1,
+                    loaded["Correlation Input 2"]
+                )
+
+                self.show_result(
+                    "Normalized Cross-Correlation",
+                    samples,
+                    indices=indices
+                )
+                return
+
+
+            elif operation == "Time Delay Analysis":
+
+                sampling_period = float(self.sampling_period_var.get())
+
+                if not math.isfinite(sampling_period) or sampling_period <= 0:
+                    raise ValueError("Sampling period must be a positive number.")
+
+                delay = loaded["Correlation Input 1"].TimeDelayAnalysis(
+                    loaded["Correlation Input 2"],
+                    sampling_period
+                )
+
+                messagebox.showinfo(
+                    "Time Delay Analysis",
+                    f"Estimated time delay: {delay:.8f} seconds\n"
+                    f"Estimated time delay: {delay * 1000:.4f} milliseconds"
+                )
+                return
+            
             # ================= TIME DOMAIN =================
 
             if operation == "Smoothing":
@@ -1121,7 +1208,7 @@ class SignalProcessingApp:
         except Exception as error:
             messagebox.showerror("IDFT Error", str(error))
 
-    def show_result(self, title, samples, source_path=None):
+    def show_result(self, title, samples, source_path=None, indices=None):
         win = tk.Toplevel(self.root)
         win.title(title)
         win.geometry("850x500")
@@ -1133,8 +1220,10 @@ class SignalProcessingApp:
         ax = fig.add_subplot(111)
         ax.set_facecolor(CARD)
 
+        x_values = indices if indices is not None else range(len(samples))
+
         ax.scatter(
-            range(len(samples)),
+            x_values,
             samples,
             color="#06B6D4",
             s=24
