@@ -492,8 +492,11 @@ class Signal:
 
         return indices, result
 
-    def Convolution(self, other_signal):
-        indices1, samples1 = ReadSignalFile(self.name)
+    def Convolution(self,indices,samples, other_signal):
+        if indices is None or samples is None:
+            indices1, samples1 = ReadSignalFile(self.name)
+        else :
+            indices1, samples1 = indices, samples
 
         # Accept either another Signal object or a file path.
         other_name = (
@@ -577,13 +580,135 @@ class Signal:
 
         indices, correlation = self.computeCorrelation(1, other_signal)
 
-        max_index = correlation.index(max(correlation))
+        max_index = 0
 
-        delay_samples = indices[max_index]
+        for i in range(len(correlation)):
+            if abs(correlation[i]) > abs(correlation[max_index]):
+                max_index = i
 
-        time_delay = delay_samples * sampling_period
+        j = indices[max_index]
 
-        print("Delay in samples:", delay_samples)
-        print("Time delay:", time_delay, "seconds")
+        time_delay = j * sampling_period
 
         return time_delay
+    
+    def FIR (self , ECGoption , ECG_signal):
+        data = []
+        with open(self.name, 'r') as f:
+            lines = list(f.read().split())
+            data.append(lines[2]+lines[3])
+            for i in range(3, len(lines)):
+                if ord(lines[i][0]) >= 48 and ord(lines[i][0]) <= 57:
+                    data.append(float(lines[i]))
+        
+        sbAtten = {21 : 0.9,44 : 3.1,53 : 3.3,74 : 5.5}
+        sb = 0
+        for x,y in sbAtten.items():
+            if data[2] < x:
+                sb = y
+                break
+
+        if data[0] == "Lowpass" or data[0] == "Highpass":
+            N = int(round(sb / (data[4]/data[1])))
+        else :
+            N = int(round(sb / (data[5]/data[1])))
+        if N%2 == 0:
+            N += 1   
+            
+        indices = []
+        samples = []
+
+        def sbRule (sb,n,N):
+            if sb == 0.9:
+                return 1
+            if sb == 3.1:
+                return 0.5 + 0.5 * math.cos((2 * math.pi * n) / N)
+            if sb == 3.3:
+                return 0.54 + 0.46 * math.cos((2 * math.pi * n) / N)
+            if sb == 5.5:
+                return 0.42 + 0.5 * math.cos((2 * math.pi * n) / (N-1)) + 0.08 * math.cos((4 * math.pi * n) / (N-1))
+
+        if data[0] == "Lowpass":
+            n = -1 * (N // 2)
+            fc_ = (data[3] + data[4]/2) / data[1]
+            for i in range(N):
+                indices.append(n)
+                if n == 0:
+                    samples.append(2 * fc_)
+                else:
+                    samples.append(((2*fc_*math.sin(2 * math.pi * fc_ * n)) / (2*math.pi * n * fc_)) * sbRule(sb,n,N))
+                n += 1
+        elif data[0] == "Highpass":
+            n = -1 * (N // 2)
+            fc_ = (data[3] - data[4]/2) / data[1]
+            for i in range(N):
+                indices.append(n)
+                if n == 0:
+                    samples.append(1 - (2 * fc_))
+                else:
+                    samples.append(((-2*fc_*math.sin(2 * math.pi * fc_ * n)) / (2*math.pi * n * fc_)) * sbRule(sb,n,N))
+                n += 1
+        elif data[0] == "Bandpass":
+            n = -1 * (N // 2)
+            fc1_ = (data[3] - data[5]/2) / data[1]
+            fc2_ = (data[4] + data[5]/2) / data[1]
+            for i in range(N):
+                indices.append(n)
+                if n == 0:
+                    samples.append(2 * (fc2_ - fc1_))
+                else:
+                    samples.append((((2*fc2_*math.sin(2 * math.pi * fc2_ * n)) / (2*math.pi * n * fc2_)) - ((2*fc1_*math.sin(2 * math.pi * fc1_ * n)) / (2*math.pi * n * fc1_))) * sbRule(sb,n,N))
+                n += 1
+        elif data[0] == "Bandstop":
+            n = -1 * (N // 2)
+            fc1_ = (data[3] + data[5]/2) / data[1]
+            fc2_ = (data[4] - data[5]/2) / data[1]
+            for i in range(N):
+                indices.append(n)
+                if n == 0:
+                    samples.append(1 - (2 * (fc2_ - fc1_)))
+                else:
+                    samples.append(((-2*fc2_*math.sin(2 * math.pi * fc2_ * n)) / (2*math.pi * n * fc2_) + ((2*fc1_*math.sin(2 * math.pi * fc1_ * n)) / (2*math.pi * n * fc1_))) * sbRule(sb,n,N))
+                n += 1
+                
+        if ECGoption == 1:
+            indices , samples = self.Convolution(indices,samples,ECG_signal)
+        
+        Lfiles = {r"D:\Digital-signal-processing-main\Signals\Filter Specifications(LP).txt" : r"D:\Digital-signal-processing-main\output\LPFCoefficients.txt"
+                  ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(HP).txt" : r"D:\Digital-signal-processing-main\output\HPFCoefficients.txt"
+                  ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(BP).txt" : r"D:\Digital-signal-processing-main\output\BPFCoefficients.txt"
+                  ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(BS).txt" : r"D:\Digital-signal-processing-main\output\BSFCoefficients.txt"}
+        
+        Lfiles_ECG = {r"D:\Digital-signal-processing-main\Signals\Filter Specifications(LP).txt" : r"D:\Digital-signal-processing-main\output\ecg_low_pass_filtered.txt"
+                      ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(HP).txt" : r"D:\Digital-signal-processing-main\output\ecg_high_pass_filtered.txt"
+                      ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(BP).txt" : r"D:\Digital-signal-processing-main\output\ecg_band_pass_filtered.txt"
+                      ,r"D:\Digital-signal-processing-main\Signals\Filter Specifications(BS).txt" : r"D:\Digital-signal-processing-main\output\ecg_band_stop_filtered.txt"} 
+        
+        for x,y in Lfiles.items():
+            input_path = os.path.normcase(
+                os.path.normpath(
+                    x
+                )
+            )
+
+            current_path = os.path.normcase(
+                os.path.normpath(self.name)
+            )
+
+            if current_path == input_path and ECGoption == 0:
+                Compare_Signals(
+                    y,
+                    indices,
+                    samples
+                )
+                break
+            elif current_path == input_path and ECGoption == 1:
+                Compare_Signals(
+                    Lfiles_ECG[x],
+                    indices,
+                    samples
+                )
+                break
+        
+        return indices , samples
+            

@@ -61,6 +61,10 @@ class SignalProcessingApp:
         
         self.sampling_period_var = tk.StringVar(value="0.001")
         
+        self.fir_mode_var = tk.StringVar(
+            value="Design FIR coefficients"
+        )
+        
         self.operations = {
             "Signal Operations": {
                 "Multiply Signal 1 by 5": ["Signal 1"],
@@ -92,6 +96,7 @@ class SignalProcessingApp:
                 "Folding": ["Time Domain Input"],
                 "Remove DC (Time Domain)": ["Time Domain Input"],
                 "Convolution": ["Time Domain Input 1", "Time Domain Input 2"],
+                "FIR Filtering": ["Filter Specifications"],
             },
             "Correlation & Time Analysis": {
                 "Normalized Autocorrelation": ["Correlation Input 1"],
@@ -372,6 +377,87 @@ class SignalProcessingApp:
                 style="Secondary.TButton",
                 command=lambda n=name, l=label: self.choose_file(n, l)
             ).pack(side="right")
+            
+        # ================= FIR FILTERING CONTROLS =================
+        if self.selected_operation == "FIR Filtering":
+
+            row = tk.Frame(self.input_frame, bg=PANEL)
+            row.pack(fill="x", pady=5)
+
+            tk.Label(
+                row,
+                text="FIR Mode",
+                width=20,
+                anchor="w",
+                bg=PANEL,
+                fg=CYAN
+            ).pack(side="left")
+
+            mode_box = ttk.Combobox(
+                row,
+                textvariable=self.fir_mode_var,
+                values=[
+                    "Design FIR coefficients",
+                    "Filter ECG signal"
+                ],
+                state="readonly",
+                width=30
+            )
+            mode_box.pack(side="left", padx=8)
+
+            # ECG file selector
+            self.ecg_frame = tk.Frame(
+                self.input_frame,
+                bg=PANEL
+            )
+
+            tk.Label(
+                self.ecg_frame,
+                text="ECG Signal",
+                width=20,
+                anchor="w",
+                bg=PANEL,
+                fg=WHITE
+            ).pack(side="left")
+
+            existing = self.signals.get("ECG Input")
+
+            self.ecg_label = tk.Label(
+                self.ecg_frame,
+                text=Path(existing["path"]).name
+                if existing else "No file selected",
+                bg=PANEL,
+                fg=GREEN if existing else MUTED
+            )
+            self.ecg_label.pack(
+                side="left",
+                padx=8,
+                fill="x",
+                expand=True
+            )
+
+            ttk.Button(
+                self.ecg_frame,
+                text="Choose ECG File",
+                style="Secondary.TButton",
+                command=lambda: self.choose_file(
+                    "ECG Input",
+                    self.ecg_label
+                )
+            ).pack(side="right")
+
+            def update_ecg_visibility(event=None):
+                if self.fir_mode_var.get() == "Filter ECG signal":
+                    self.ecg_frame.pack(fill="x", pady=3)
+                else:
+                    self.ecg_frame.pack_forget()
+
+            mode_box.bind(
+                "<<ComboboxSelected>>",
+                update_ecg_visibility
+            )
+
+            update_ecg_visibility()
 
         # Smoothing window size.
         if self.selected_operation == "Smoothing":
@@ -625,6 +711,48 @@ class SignalProcessingApp:
                 )
                 return
 
+            # ================= FIR FILTERING =================
+            if operation == "FIR Filtering":
+
+                specifications = loaded["Filter Specifications"]
+
+                if self.fir_mode_var.get() == "Design FIR coefficients":
+
+                    indices, samples = specifications.FIR(
+                        0,
+                        None
+                    )
+
+                    self.show_result(
+                        "FIR Filter Coefficients",
+                        samples,
+                        indices=indices
+                    )
+
+                else:
+
+                    if "ECG Input" not in self.signals:
+                        messagebox.showerror(
+                            "Missing Input",
+                            "Please select an ECG signal."
+                        )
+                        return
+
+                    ecg_signal = self.signals["ECG Input"]["object"]
+
+                    indices, samples = specifications.FIR(
+                        1,
+                        ecg_signal
+                    )
+
+                    self.show_result(
+                        "Filtered ECG Signal",
+                        samples,
+                        indices=indices
+                    )
+
+                return
+            
             # ================= CORRELATION & TIME ANALYSIS =================
 
             if operation == "Normalized Autocorrelation":
